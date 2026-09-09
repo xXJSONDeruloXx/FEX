@@ -15,6 +15,11 @@
 #include <cstdint>
 #include <cstdlib>
 
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#include <mach/vm_map.h>
+#endif
+
 namespace FEXCore::ArchHelpers::Arm64 {
 constexpr uint32_t CASPAL_MASK = 0xBF'E0'FC'00;
 constexpr uint32_t CASPAL_INST = 0x08'60'FC'00;
@@ -704,16 +709,49 @@ static void IosLogUnimplementedCASPAL(uint32_t Size, uint64_t* GPRs, uint32_t Ad
    * which we DUAL-MAP (RW alias + RX alias). Aliased mappings are exactly where atomics
    * can fault despite correct alignment. Report what the region actually is, so "guest
    * data in a dual-mapped pool page" is distinguishable from ordinary private memory. */
-  MEMORY_BASIC_INFORMATION mbi {};
+  uint64_t RegionBase = 0;
+  uint64_t RegionSize = 0;
+  uint32_t RegionProtect = 0;
+  uint32_t RegionState = 0;
   const char* type = "?";
+#if defined(__APPLE__)
+  /* VirtualQuery is a Win32 API and does not exist in the Mach-O host. Query
+   * the owning Mach VM region instead. Mach has no MEM_COMMIT state, so a
+   * successful region lookup is represented by a non-zero state value; the
+   * region's shared bit is used to retain the useful private/mapped split. */
+  vm_address_t RegionAddress = static_cast<vm_address_t>(GPRs[AddressReg]);
+  vm_size_t MachRegionSize = 0;
+  vm_region_basic_info_data_64_t RegionInfo {};
+  mach_msg_type_number_t RegionInfoCount = VM_REGION_BASIC_INFO_COUNT_64;
+  mach_port_t ObjectName = MACH_PORT_NULL;
+  const kern_return_t Result = vm_region_64(
+    mach_task_self(), &RegionAddress, &MachRegionSize, VM_REGION_BASIC_INFO_64,
+    reinterpret_cast<vm_region_info_t>(&RegionInfo), &RegionInfoCount, &ObjectName);
+  if (Result == KERN_SUCCESS) {
+    RegionBase = static_cast<uint64_t>(RegionAddress);
+    RegionSize = static_cast<uint64_t>(MachRegionSize);
+    RegionProtect = static_cast<uint32_t>(RegionInfo.protection);
+    RegionState = 1;
+    type = RegionInfo.shared ? "MEM_MAPPED" : "MEM_PRIVATE";
+  }
+  if (ObjectName != MACH_PORT_NULL) {
+    mach_port_deallocate(mach_task_self(), ObjectName);
+  }
+#else
+  MEMORY_BASIC_INFORMATION mbi {};
   if (VirtualQuery(reinterpret_cast<LPCVOID>(GPRs[AddressReg]), &mbi, sizeof(mbi))) {
+    RegionBase = reinterpret_cast<uint64_t>(mbi.BaseAddress);
+    RegionSize = static_cast<uint64_t>(mbi.RegionSize);
+    RegionProtect = static_cast<uint32_t>(mbi.Protect);
+    RegionState = static_cast<uint32_t>(mbi.State);
     type = mbi.Type == MEM_IMAGE ? "MEM_IMAGE" : mbi.Type == MEM_MAPPED ? "MEM_MAPPED" : "MEM_PRIVATE";
   }
+#endif
   LogMan::Msg::EFmt("[caspal128] MISALIGNED-UNSUPPORTED Size={} addrReg=x{} addr={:#x} misalign={} "
                     "crosses16B={} | region base={} size={:#x} prot={:#x} type={} state={:#x}",
                     Size, AddressReg, GPRs[AddressReg], GPRs[AddressReg] & 15,
-                    (GPRs[AddressReg] & 15) ? "yes" : "no", mbi.BaseAddress, mbi.RegionSize,
-                    mbi.Protect, type, mbi.State);
+                    (GPRs[AddressReg] & 15) ? "yes" : "no", RegionBase, RegionSize,
+                    RegionProtect, type, RegionState);
 }
 
 static bool HandleCASPAL(uint32_t Instr, uint64_t* GPRs, uint32_t* StrictSplitLockMutex) {

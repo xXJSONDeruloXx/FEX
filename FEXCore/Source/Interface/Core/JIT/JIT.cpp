@@ -1088,7 +1088,6 @@ CPUBackend::CompiledCode Arm64JITCore::CompileCode(uint64_t Entry, uint64_t Size
 
     // [iOS-Madeira] verbose block-header-done log suppressed
     {
-      int OpIdx = 0;
       for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
         // [iOS-Madeira] verbose per-op dispatch log suppressed
         switch (IROp->Op) {
@@ -1101,7 +1100,6 @@ CPUBackend::CompiledCode Arm64JITCore::CompileCode(uint64_t Entry, uint64_t Size
 
         default: Op_Unhandled(IROp, CodeNode); break;
         }
-        OpIdx++;
       }
       // [iOS-Madeira] verbose block-done log suppressed
     }

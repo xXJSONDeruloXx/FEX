@@ -69,7 +69,7 @@ static inline std::optional<fextl::string> EnumParser(const ArrayPairType& EnumP
     return std::nullopt;
   }
 
-  auto Begin = 0;
+  std::string_view::size_type Begin = 0;
   auto End = View.find_first_of(',');
   std::string_view Option = View.substr(Begin, End);
   while (Option.size() != 0) {

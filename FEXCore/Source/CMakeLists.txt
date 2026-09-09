@@ -77,6 +77,11 @@ else()
   list(APPEND SRCS Utils/ArchHelpers/Arm64_stubs.cpp)
 endif()
 
+if (APPLE)
+  # Keep the native Apple archive self-contained; PE builds provide the real hooks.
+  list(APPEND SRCS Interface/Core/IosHostSupport.cpp)
+endif()
+
 if (ENABLE_GLIBC_ALLOCATOR_HOOK_FAULT)
   list(APPEND FEXCORE_BASE_SRCS
     Utils/AllocatorOverride.cpp)

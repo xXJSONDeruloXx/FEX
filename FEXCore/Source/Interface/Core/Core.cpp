@@ -1927,7 +1927,7 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
       uint64_t crsp = Frame->State.callret_sp;
       g_madeira_thr_crsp_last[slot] = crsp;
       g_madeira_thr_last_rip[slot] = GuestRIP;
-      g_madeira_thr_count[slot]++;
+      g_madeira_thr_count[slot] = g_madeira_thr_count[slot] + 1;
       if (crsp != 0) {
         if (crsp < g_madeira_thr_crsp_min[slot]) g_madeira_thr_crsp_min[slot] = crsp;
         if (crsp > g_madeira_thr_crsp_max[slot]) g_madeira_thr_crsp_max[slot] = crsp;
@@ -1965,7 +1965,8 @@ uintptr_t ContextImpl::CompileBlock(FEXCore::Core::CpuStateFrame* Frame, uint64_
         break;
     }
     if (idx >= 0) {
-      uint64_t n = ++g_madeira_hot_count[idx];
+      uint64_t n = g_madeira_hot_count[idx] + 1;
+      g_madeira_hot_count[idx] = n;
 
       /* Track callret_sp range — answers "leak (monotonic) vs boundary (oscillating)". */
       uint64_t crsp = Frame->State.callret_sp;
